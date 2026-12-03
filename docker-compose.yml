@@ -1,0 +1,22 @@
+services:
+  pgvector:
+    image: pgvector/pgvector:pg16
+    container_name: mr-prompt-pgvector
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: mrprompt
+      POSTGRES_PASSWORD: mrprompt_dev
+      POSTGRES_DB: mrprompt
+    ports:
+      - "5432:5432"
+    volumes:
+      - mrprompt_pgdata:/var/lib/postgresql/data
+      - ./server/sql/001_init_pgvector.sql:/docker-entrypoint-initdb.d/001_init_pgvector.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mrprompt -d mrprompt"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  mrprompt_pgdata:

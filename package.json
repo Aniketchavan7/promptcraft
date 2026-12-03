@@ -1,0 +1,9 @@
+{
+  "name": "mr-prompt-tests",
+  "private": true,
+  "description": "Test runner for the Mr Prompt Chrome extension logic. The VS Code extension has its own package.json.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  }
+}

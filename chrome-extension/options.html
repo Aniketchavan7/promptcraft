@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mr Prompt settings</title>
+  <link rel="stylesheet" href="ui.css">
+  <style>
+    main {
+      max-width: 520px;
+      margin: 32px auto;
+      padding: 0 16px 40px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .toggle {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--text);
+    }
+    .toggle input {
+      width: auto;
+    }
+    .memory-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 280px;
+      overflow-y: auto;
+    }
+    .memory-list li {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+    }
+    .memory-list li span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .memory-list button {
+      flex: none;
+      padding: 4px 8px;
+      font-size: 12px;
+    }
+    code {
+      font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Mr Prompt settings</h1>
+
+    <section class="glass">
+      <h2>AI connection</h2>
+      <p class="hint">Mr Prompt needs an AI connection to write prompts. Your key stays on this device.
+        Without one, Mr Prompt uses a basic template.</p>
+
+      <label>Provider
+        <select id="provider">
+          <option value="openai">OpenAI</option>
+          <option value="anthropic">Anthropic (Claude)</option>
+          <option value="gemini">Google Gemini</option>
+          <option value="xkiro">xKiro</option>
+          <option value="custom">Custom OpenAI-compatible</option>
+          <option value="ollama">Ollama (local)</option>
+          <option value="lmstudio">LM Studio (local)</option>
+        </select>
+      </label>
+
+      <label id="key-row">API key
+        <input type="password" id="apiKey" autocomplete="off" spellcheck="false">
+      </label>
+
+      <label>Model
+        <input type="text" id="model" spellcheck="false">
+      </label>
+
+      <label>Fast model (optional)
+        <input type="text" id="fastModel" spellcheck="false" placeholder="Same as Model">
+      </label>
+      <p class="hint">Used only to sort out unclear requests, with a tiny reply. A small, cheap model is enough.</p>
+
+      <label id="local-row" hidden>Local address
+        <input type="text" id="localUrl" spellcheck="false">
+      </label>
+
+      <label id="custom-row" hidden>Address
+        <input type="text" id="customUrl" spellcheck="false">
+      </label>
+
+      <div class="row">
+        <button type="button" class="ghost" id="test">Test the connection</button>
+        <button type="button" class="primary" id="save">Save settings</button>
+      </div>
+      <p class="hint" id="status" role="status"></p>
+    </section>
+
+    <section class="glass">
+      <h2>Checks</h2>
+      <label class="toggle">
+        <input type="checkbox" id="checkEnabled">
+        Check each built prompt (adds a few seconds)
+      </label>
+    </section>
+
+    <section class="glass">
+      <h2>Memory</h2>
+      <label class="toggle">
+        <input type="checkbox" id="memoryEnabled">
+        Remember my prompts and habits on this device
+      </label>
+      <p class="hint">When on, Mr Prompt fills in the details you usually pick, shows your usual tasks first,
+        and learns from prompts you insert or copy. It is stored in this browser only and never uploaded.
+        With OpenAI or Gemini, each request's line is also sent to that provider's embedding service to find similar past prompts.</p>
+      <p class="hint">Repeated requests are answered from a local cache without calling the AI, whether memory is on or off.</p>
+      <p class="hint" id="memory-summary"></p>
+      <ul class="memory-list" id="memory-list"></ul>
+      <div class="row">
+        <button type="button" class="ghost" id="memory-clear">Clear all memory and cache</button>
+      </div>
+    </section>
+
+    <section class="glass">
+      <h2>Shortcuts</h2>
+      <p id="shortcuts" class="hint"></p>
+      <p class="hint">To change a shortcut, open <code>chrome://extensions/shortcuts</code>.</p>
+    </section>
+
+    <section class="glass">
+      <h2>Privacy</h2>
+      <p class="hint">Mr Prompt reads a text box only when you press Alt+P or Insert. It never reads pages in the background.
+        The text you fix or build is sent to the AI you set up, and nowhere else.</p>
+    </section>
+  </main>
+  <script type="module" src="options.js"></script>
+</body>
+</html>

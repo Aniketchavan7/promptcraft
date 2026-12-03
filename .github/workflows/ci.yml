@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Validate Chrome extension manifest
+        run: node -e "JSON.parse(require('fs').readFileSync('chrome-extension/manifest.json', 'utf8')); console.log('manifest.json OK')"
+
+      - name: Run Chrome extension & agent unit tests
+        run: npm test
+
+      - name: Build VS Code extension
+        working-directory: vscode-extension
+        run: |
+          npm ci
+          npm run build

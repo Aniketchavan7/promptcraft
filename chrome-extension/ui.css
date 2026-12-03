@@ -1,0 +1,174 @@
+/* Shared look for the builder panel and the settings page. Dark glass, system font (no network fonts). */
+
+:root {
+  color-scheme: dark;
+  --bg: #0d0e1a;
+  --glass: rgba(255, 255, 255, 0.07);
+  --line: rgba(255, 255, 255, 0.14);
+  --text: #f4f5fb;
+  --muted: #a8acc6;
+  --blue: #4f8cff;
+  --purple: #8b5cf6;
+  --pink: #ec4899;
+  --fam-make: #ec4899;
+  --fam-build: #3b82f6;
+  --fam-write: #22c55e;
+  --fam-grow: #eab308;
+  --fam-anything: #a855f7;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: var(--text);
+  background:
+    radial-gradient(circle at 15% 0%, rgba(79, 140, 255, 0.25), transparent 45%),
+    radial-gradient(circle at 100% 100%, rgba(139, 92, 246, 0.22), transparent 45%),
+    var(--bg);
+}
+
+h1, h2, h3 {
+  margin: 0 0 8px;
+  line-height: 1.25;
+}
+
+h2 {
+  font-size: 17px;
+}
+
+p {
+  margin: 0 0 10px;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--glass);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+a:focus-visible {
+  outline: 2px solid #9bb8ff;
+  outline-offset: 2px;
+}
+
+.primary {
+  border: 0;
+  color: #fff;
+  font-weight: 600;
+  background: linear-gradient(90deg, var(--blue), var(--purple), var(--pink));
+  box-shadow: 0 6px 18px rgba(139, 92, 246, 0.35);
+}
+
+.ghost {
+  background: transparent;
+}
+
+.back {
+  align-self: flex-start;
+  padding: 4px 8px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.pill {
+  border-radius: 999px;
+}
+
+.glass {
+  background: var(--glass);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  padding: 14px;
+}
+
+.hint {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+input,
+textarea,
+select {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.25);
+  color: var(--text);
+  font: inherit;
+}
+
+textarea {
+  resize: vertical;
+}
+
+label {
+  display: block;
+  margin: 12px 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+
+.row > * {
+  flex: 1;
+}
+
+.orb {
+  display: inline-block;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: conic-gradient(#ff6ec7, #ffd166, #06d6a0, #4cc9f0, #8b5cf6, #ff6ec7);
+  box-shadow: 0 0 18px rgba(139, 92, 246, 0.6), inset 0 -4px 8px rgba(0, 0, 0, 0.25);
+}
+
+.spin {
+  animation: spin 1.6s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

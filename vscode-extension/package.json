@@ -1,0 +1,116 @@
+{
+  "name": "promptcraft-enhancer",
+  "displayName": "PromptCraft — Context-Aware Prompt Enhancer",
+  "description": "Understands your workspace, git status, active file, diagnostics, and session history to give live, context-aware prompt suggestions for Cursor, Antigravity, Claude, and Copilot.",
+  "version": "1.2.0",
+  "publisher": "promptcraft",
+  "license": "MIT",
+  "icon": "icon.png",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "AI",
+    "Other"
+  ],
+  "keywords": [
+    "prompt",
+    "ai",
+    "claude",
+    "cursor",
+    "antigravity",
+    "xkiro",
+    "chatgpt",
+    "gemini",
+    "ollama"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "promptcraft.openBuilder",
+        "title": "PromptCraft: Open Live Prompt Builder"
+      },
+      {
+        "command": "promptcraft.enhanceSelection",
+        "title": "PromptCraft: Enhance Selected Prompt"
+      },
+      {
+        "command": "promptcraft.testConnection",
+        "title": "PromptCraft: Test LLM Connection"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "promptcraft.enhanceSelection",
+          "when": "editorHasSelection",
+          "group": "1_modification@100"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "promptcraft.openBuilder",
+        "key": "ctrl+alt+e",
+        "mac": "cmd+alt+e"
+      }
+    ],
+    "configuration": {
+      "title": "PromptCraft",
+      "properties": {
+        "promptcraft.provider": {
+          "type": "string",
+          "enum": ["xkiro", "openai", "gemini", "anthropic", "ollama", "lmstudio", "custom"],
+          "default": "openai",
+          "description": "LLM provider used to enhance prompts."
+        },
+        "promptcraft.apiKey": {
+          "type": "string",
+          "default": "",
+          "description": "API key for BYOK providers (xKiro, OpenAI, Gemini, Anthropic)."
+        },
+        "promptcraft.customUrl": {
+          "type": "string",
+          "default": "https://api.xkiro.com/v1/chat/completions",
+          "description": "Endpoint URL for xKiro or Custom OpenAI-compatible provider."
+        },
+        "promptcraft.model": {
+          "type": "string",
+          "default": "gpt-4o-mini",
+          "description": "Model name (e.g. gpt-4o-mini, gemini-2.0-flash, claude-3-5-haiku-latest, llama3.2:3b, qwen3:1.7b)."
+        },
+        "promptcraft.promptMode": {
+          "type": "string",
+          "enum": ["balanced", "coding", "concise", "detailed"],
+          "default": "balanced",
+          "description": "Prompt enhancement style preset."
+        },
+        "promptcraft.localUrl": {
+          "type": "string",
+          "default": "http://localhost:11434",
+          "description": "Base URL for local LLM (Ollama or LM Studio)."
+        },
+        "promptcraft.debounceMs": {
+          "type": "number",
+          "default": 900,
+          "minimum": 300,
+          "description": "Debounce delay in milliseconds for live typing suggestions."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "package": "vsce package"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "@types/vscode": "^1.85.0",
+    "typescript": "^5.4.0"
+  }
+}
