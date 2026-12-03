@@ -1,0 +1,14 @@
+# Dependencies & build artifacts
+node_modules/
+vscode-extension/dist/
+*.vsix
+
+# Environment & secrets
+.env
+.env.local
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+!.vscode/extensions.json
