@@ -4,17 +4,25 @@
   let debounceTimer = null;
   let currentInputEl = null;
   let lastRequestedDraft = '';
+  let lastOriginalDraft = '';
   let currentSuggestion = '';
+  let currentMode = 'balanced';
   let debounceMs = 900;
   let isEnabled = true;
 
-  chrome.storage.sync.get({ debounceMs: 900, enabled: true }, (items) => {
+  chrome.storage.sync.get({ debounceMs: 900, enabled: true, promptMode: 'balanced' }, (items) => {
     debounceMs = items.debounceMs || 900;
     isEnabled = items.enabled !== false;
+    currentMode = items.promptMode || 'balanced';
+    syncModePills();
   });
 
   chrome.storage.onChanged.addListener((changes) => {
     if (changes.debounceMs) debounceMs = changes.debounceMs.newValue || 900;
+    if (changes.promptMode) {
+      currentMode = changes.promptMode.newValue || 'balanced';
+      syncModePills();
+    }
     if (changes.enabled) {
       isEnabled = changes.enabled.newValue !== false;
       if (!isEnabled) hideOverlay();
@@ -52,7 +60,6 @@
     return null;
   }
 
-  // Extract ALL rendered messages from the DOM so background.js can summarize older ones
   function extractFullContext() {
     const site = getSite();
     const messages = [];
@@ -66,18 +73,26 @@
       });
     } else if (site === 'gemini') {
       const nodes = document.querySelectorAll('user-query, model-response, .query-text, .model-response-text');
+      const seen = new Set();
       nodes.forEach((node) => {
         const tag = node.tagName.toLowerCase();
         const role = tag.includes('user') || node.classList.contains('query-text') ? 'user' : 'assistant';
         const text = (node.innerText || '').trim();
-        if (text) messages.push({ role, text });
+        if (text && !seen.has(text)) {
+          seen.add(text);
+          messages.push({ role, text });
+        }
       });
     } else if (site === 'claude') {
-      const nodes = document.querySelectorAll('[data-testid="user-message"], .font-claude-message');
+      const nodes = document.querySelectorAll('[data-testid="user-message"], .font-claude-message, [data-is-streaming]');
+      const seen = new Set();
       nodes.forEach((node) => {
         const isUser = node.getAttribute('data-testid') === 'user-message';
         const text = (node.innerText || '').trim();
-        if (text) messages.push({ role: isUser ? 'user' : 'assistant', text });
+        if (text && !seen.has(text)) {
+          seen.add(text);
+          messages.push({ role: isUser ? 'user' : 'assistant', text });
+        }
       });
     }
 
@@ -111,6 +126,60 @@
   }
 
   let overlayEl = null;
+  let fabEl = null;
+  let undoBarEl = null;
+  let undoTimer = null;
+
+  function ensureFab() {
+    if (fabEl) return fabEl;
+    fabEl = document.createElement('button');
+    fabEl.id = 'promptcraft-fab';
+    fabEl.type = 'button';
+    fabEl.title = 'Enhance current draft with PromptCraft (Ctrl+Shift+E)';
+    fabEl.textContent = '✨ Enhance';
+    fabEl.addEventListener('click', () => {
+      if (!currentInputEl) return;
+      const draft = getInputText(currentInputEl).trim();
+      if (draft.length < 3) {
+        showOverlay('Type at least a few words in the chat box first.', true);
+        return;
+      }
+      requestEnhancement(draft, true);
+    });
+    document.body.appendChild(fabEl);
+    return fabEl;
+  }
+
+  function showUndoBar() {
+    if (!lastOriginalDraft || !currentInputEl) return;
+    if (!undoBarEl) {
+      undoBarEl = document.createElement('div');
+      undoBarEl.id = 'promptcraft-undo';
+      undoBarEl.innerHTML = `
+        <span>Applied PromptCraft suggestion</span>
+        <button type="button" class="pc-undo-btn">↩ Undo</button>
+      `;
+      document.body.appendChild(undoBarEl);
+      undoBarEl.querySelector('.pc-undo-btn').addEventListener('click', () => {
+        if (lastOriginalDraft && currentInputEl) {
+          setInputText(currentInputEl, lastOriginalDraft);
+        }
+        undoBarEl.classList.remove('pc-visible');
+      });
+    }
+    undoBarEl.classList.add('pc-visible');
+    clearTimeout(undoTimer);
+    undoTimer = setTimeout(() => {
+      undoBarEl?.classList.remove('pc-visible');
+    }, 8000);
+  }
+
+  function syncModePills() {
+    if (!overlayEl) return;
+    overlayEl.querySelectorAll('.pc-mode-pill').forEach((btn) => {
+      btn.classList.toggle('pc-active', btn.dataset.mode === currentMode);
+    });
+  }
 
   function ensureOverlay() {
     if (overlayEl) return overlayEl;
@@ -120,19 +189,52 @@
       <div class="pc-header">
         <span class="pc-title">✨ PromptCraft <span class="pc-meta"></span></span>
         <div class="pc-actions">
+          <button type="button" class="pc-btn pc-regen" title="Regenerate">↻</button>
+          <button type="button" class="pc-btn pc-copy" title="Copy suggestion">Copy</button>
           <button type="button" class="pc-btn pc-apply" title="Apply (or press Tab)">Apply</button>
           <button type="button" class="pc-btn pc-dismiss" title="Dismiss (Esc)">✕</button>
         </div>
       </div>
+      <div class="pc-modes">
+        <button type="button" class="pc-mode-pill" data-mode="balanced">Balanced</button>
+        <button type="button" class="pc-mode-pill" data-mode="coding">Coding</button>
+        <button type="button" class="pc-mode-pill" data-mode="concise">Concise</button>
+        <button type="button" class="pc-mode-pill" data-mode="detailed">Detailed</button>
+      </div>
       <div class="pc-body"></div>
     `;
     document.body.appendChild(overlayEl);
+    syncModePills();
+
+    overlayEl.querySelectorAll('.pc-mode-pill').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        currentMode = btn.dataset.mode || 'balanced';
+        syncModePills();
+        if (currentInputEl) {
+          const draft = getInputText(currentInputEl).trim();
+          if (draft.length >= 3) requestEnhancement(draft, true);
+        }
+      });
+    });
+
+    overlayEl.querySelector('.pc-regen').addEventListener('click', () => {
+      if (currentInputEl) {
+        const draft = getInputText(currentInputEl).trim();
+        if (draft.length >= 3) requestEnhancement(draft, true);
+      }
+    });
+
+    overlayEl.querySelector('.pc-copy').addEventListener('click', async () => {
+      if (currentSuggestion) {
+        await navigator.clipboard.writeText(currentSuggestion);
+        const copyBtn = overlayEl.querySelector('.pc-copy');
+        copyBtn.textContent = 'Copied!';
+        setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1500);
+      }
+    });
 
     overlayEl.querySelector('.pc-apply').addEventListener('click', () => {
-      if (currentSuggestion && currentInputEl) {
-        setInputText(currentInputEl, currentSuggestion);
-        hideOverlay();
-      }
+      applyCurrentSuggestion();
     });
 
     overlayEl.querySelector('.pc-dismiss').addEventListener('click', () => {
@@ -142,15 +244,26 @@
     return overlayEl;
   }
 
+  function applyCurrentSuggestion() {
+    if (currentSuggestion && currentInputEl) {
+      lastOriginalDraft = getInputText(currentInputEl);
+      setInputText(currentInputEl, currentSuggestion);
+      hideOverlay();
+      showUndoBar();
+    }
+  }
+
   function showOverlay(text, isError = false, metaText = '') {
     const el = ensureOverlay();
     const body = el.querySelector('.pc-body');
     const meta = el.querySelector('.pc-meta');
     const applyBtn = el.querySelector('.pc-apply');
+    const copyBtn = el.querySelector('.pc-copy');
     body.textContent = text;
     body.classList.toggle('pc-error', isError);
     meta.textContent = metaText ? `(${metaText})` : '';
     applyBtn.style.display = isError ? 'none' : 'inline-block';
+    copyBtn.style.display = isError ? 'none' : 'inline-block';
     el.classList.add('pc-visible');
   }
 
@@ -159,10 +272,12 @@
     const body = el.querySelector('.pc-body');
     const meta = el.querySelector('.pc-meta');
     const applyBtn = el.querySelector('.pc-apply');
+    const copyBtn = el.querySelector('.pc-copy');
     body.textContent = 'Enhancing prompt with chat context...';
     body.classList.remove('pc-error');
     meta.textContent = msgCount > 0 ? `(${msgCount} msgs)` : '';
     applyBtn.style.display = 'none';
+    copyBtn.style.display = 'none';
     el.classList.add('pc-visible');
   }
 
@@ -179,7 +294,14 @@
     showLoading(context.length);
 
     chrome.runtime.sendMessage(
-      { type: 'ENHANCE_PROMPT', draft, context, chatKey: getChatKey(), force },
+      {
+        type: 'ENHANCE_PROMPT',
+        draft,
+        context,
+        chatKey: getChatKey(),
+        promptMode: currentMode,
+        force
+      },
       (response) => {
         if (chrome.runtime.lastError) {
           showOverlay(`Extension error: ${chrome.runtime.lastError.message}`, true);
@@ -225,7 +347,6 @@
   }
 
   function handleKeyDown(e) {
-    // Ctrl+Shift+E triggers enhancement immediately
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'e') {
       const draft = getInputText(currentInputEl).trim();
       if (draft.length >= 3) {
@@ -241,8 +362,7 @@
       hideOverlay();
     } else if (e.key === 'Tab' && currentSuggestion && !e.shiftKey) {
       e.preventDefault();
-      setInputText(currentInputEl, currentSuggestion);
-      hideOverlay();
+      applyCurrentSuggestion();
     }
   }
 
@@ -255,6 +375,7 @@
     currentInputEl = el;
     currentInputEl.addEventListener('input', handleInput);
     currentInputEl.addEventListener('keydown', handleKeyDown);
+    ensureFab().classList.add('pc-visible');
   }
 
   const observer = new MutationObserver(() => {

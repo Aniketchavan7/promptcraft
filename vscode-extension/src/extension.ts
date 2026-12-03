@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { enhancePrompt, getConfig, SessionTurn, summarizeSessionTurns } from './llmClient';
+import { enhancePrompt, getConfig, PromptMode, SessionTurn, summarizeSessionTurns, testConnection } from './llmClient';
 import { getWorkspaceContext } from './contextReader';
 
 const SESSION_KEY = 'promptcraft.sessionTurns';
@@ -23,7 +23,7 @@ export function activate(context: vscode.ExtensionContext) {
     );
 
     const cfg = getConfig();
-    panel.webview.html = getWebviewHtml(cfg.debounceMs);
+    panel.webview.html = getWebviewHtml(cfg.debounceMs, cfg.promptMode);
 
     let activeController: AbortController | null = null;
 
@@ -39,9 +39,9 @@ export function activate(context: vscode.ExtensionContext) {
         activeController = new AbortController();
 
         try {
-          const ideCtx = getWorkspaceContext();
+          const ideCtx = await getWorkspaceContext();
           const turns = context.workspaceState.get<SessionTurn[]>(SESSION_KEY, []);
-          let summary = context.workspaceState.get<string>(SUMMARY_KEY, '');
+          const summary = context.workspaceState.get<string>(SUMMARY_KEY, '');
 
           const recentTurns = turns.slice(-MAX_RECENT_TURNS);
           const sessionParts: string[] = [];
@@ -59,9 +59,10 @@ export function activate(context: vscode.ExtensionContext) {
             ideCtx,
             sessionParts.join('\n\n'),
             getConfig(),
-            activeController.signal
+            activeController.signal,
+            msg.mode as PromptMode | undefined
           );
-          panel.webview.postMessage({ type: 'suggestion', suggestion });
+          panel.webview.postMessage({ type: 'suggestion', suggestion, contextPreview: ideCtx });
         } catch (err: unknown) {
           if (err instanceof Error && err.name === 'AbortError') return;
           const message = err instanceof Error ? err.message : String(err);
@@ -70,7 +71,6 @@ export function activate(context: vscode.ExtensionContext) {
       } else if (msg.type === 'copy') {
         await vscode.env.clipboard.writeText(msg.text);
 
-        // Save accepted prompt into workspace session memory
         const turns = context.workspaceState.get<SessionTurn[]>(SESSION_KEY, []);
         turns.push({ draft: msg.draft || '', enhanced: msg.text });
         if (turns.length > MAX_RECENT_TURNS + 4) {
@@ -104,7 +104,7 @@ export function activate(context: vscode.ExtensionContext) {
     }
 
     const draft = editor.document.getText(editor.selection);
-    const ctx = getWorkspaceContext();
+    const ctx = await getWorkspaceContext();
 
     await vscode.window.withProgress(
       { location: vscode.ProgressLocation.Notification, title: 'PromptCraft: Enhancing prompt...' },
@@ -124,12 +124,28 @@ export function activate(context: vscode.ExtensionContext) {
     );
   });
 
-  context.subscriptions.push(openBuilderCmd, enhanceSelectionCmd);
+  const testConnectionCmd = vscode.commands.registerCommand('promptcraft.testConnection', async () => {
+    const cfg = getConfig();
+    await vscode.window.withProgress(
+      { location: vscode.ProgressLocation.Notification, title: `PromptCraft: Testing ${cfg.provider}...` },
+      async () => {
+        try {
+          const res = await testConnection(cfg);
+          vscode.window.showInformationMessage(`PromptCraft connected to ${cfg.provider} (${cfg.model}) in ${res.latencyMs}ms!`);
+        } catch (err: unknown) {
+          const message = err instanceof Error ? err.message : String(err);
+          vscode.window.showErrorMessage(`PromptCraft connection failed: ${message}`);
+        }
+      }
+    );
+  });
+
+  context.subscriptions.push(openBuilderCmd, enhanceSelectionCmd, testConnectionCmd);
 }
 
 export function deactivate() {}
 
-function getWebviewHtml(debounceMs: number): string {
+function getWebviewHtml(debounceMs: number, defaultMode: PromptMode): string {
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -144,9 +160,18 @@ function getWebviewHtml(debounceMs: number): string {
       padding: 16px;
       margin: 0;
     }
-    .top-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+    .top-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; gap: 8px; }
     h2 { margin: 0; font-size: 16px; }
+    .controls { display: flex; align-items: center; gap: 8px; }
     .session-pill { font-size: 11px; opacity: 0.8; }
+    select {
+      padding: 4px 8px;
+      border-radius: 4px;
+      background: var(--vscode-dropdown-background);
+      color: var(--vscode-dropdown-foreground);
+      border: 1px solid var(--vscode-dropdown-border);
+      font-size: 12px;
+    }
     .hint { font-size: 12px; opacity: 0.75; margin-bottom: 12px; }
     textarea {
       width: 100%;
@@ -180,7 +205,7 @@ function getWebviewHtml(debounceMs: number): string {
       line-height: 1.5;
     }
     .error { color: var(--vscode-errorForeground); }
-    .btn-row { display: flex; gap: 8px; margin-top: 10px; }
+    .btn-row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
     button {
       padding: 8px 14px;
       border: none;
@@ -196,14 +221,36 @@ function getWebviewHtml(debounceMs: number): string {
     }
     button:hover { background: var(--vscode-button-hoverBackground); }
     button:disabled { opacity: 0.5; cursor: not-allowed; }
+    details {
+      margin-top: 14px;
+      font-size: 12px;
+      opacity: 0.85;
+    }
+    details pre {
+      white-space: pre-wrap;
+      padding: 10px;
+      border-radius: 6px;
+      background: var(--vscode-editorWidget-background);
+      border: 1px solid var(--vscode-widget-border);
+      max-height: 180px;
+      overflow-y: auto;
+    }
   </style>
 </head>
 <body>
   <div class="top-bar">
-    <h2>✨ PromptCraft — Live Prompt Builder</h2>
-    <span id="sessionPill" class="session-pill">Session: 0 turns</span>
+    <h2>✨ PromptCraft</h2>
+    <div class="controls">
+      <select id="modeSelect" title="Prompt style preset">
+        <option value="balanced">Balanced</option>
+        <option value="coding">Coding</option>
+        <option value="concise">Concise</option>
+        <option value="detailed">Detailed</option>
+      </select>
+      <span id="sessionPill" class="session-pill">Session: 0 turns</span>
+    </div>
   </div>
-  <div class="hint">Reads your active file, diagnostics, open tabs &amp; session memory to enhance your prompt as you type.</div>
+  <div class="hint">Reads your git branch, active file, diagnostics, open tabs &amp; session memory to enhance your prompt as you type.</div>
 
   <textarea id="draft" placeholder="e.g. fix the auth bug in this file..."></textarea>
 
@@ -211,20 +258,41 @@ function getWebviewHtml(debounceMs: number): string {
   <div id="output" class="output-box">Start typing to see live suggestions...</div>
   <div class="btn-row">
     <button id="copyBtn" disabled>Copy &amp; Save Turn</button>
+    <button id="regenBtn" class="secondary" disabled>↻ Regenerate</button>
     <button id="clearBtn" class="secondary">Clear Session</button>
   </div>
+
+  <details>
+    <summary>Captured IDE Context Preview</summary>
+    <pre id="ctxPreview">Context will appear after your first enhancement...</pre>
+  </details>
 
   <script>
     const vscode = acquireVsCodeApi();
     const draftEl = document.getElementById('draft');
     const outputEl = document.getElementById('output');
     const copyBtn = document.getElementById('copyBtn');
+    const regenBtn = document.getElementById('regenBtn');
     const clearBtn = document.getElementById('clearBtn');
+    const modeSelect = document.getElementById('modeSelect');
     const sessionPill = document.getElementById('sessionPill');
+    const ctxPreview = document.getElementById('ctxPreview');
     const DEBOUNCE_MS = ${debounceMs};
+
+    modeSelect.value = '${defaultMode}';
 
     let timer = null;
     let latestSuggestion = '';
+
+    function triggerEnhance() {
+      const text = draftEl.value.trim();
+      if (text.length < 6) return;
+      outputEl.textContent = 'Enhancing with workspace, git & session context...';
+      outputEl.classList.remove('error');
+      copyBtn.disabled = true;
+      regenBtn.disabled = true;
+      vscode.postMessage({ type: 'enhance', draft: text, mode: modeSelect.value });
+    }
 
     draftEl.addEventListener('input', () => {
       const text = draftEl.value.trim();
@@ -233,15 +301,17 @@ function getWebviewHtml(debounceMs: number): string {
         outputEl.textContent = 'Keep typing...';
         outputEl.classList.remove('error');
         copyBtn.disabled = true;
+        regenBtn.disabled = true;
         return;
       }
-      timer = setTimeout(() => {
-        outputEl.textContent = 'Enhancing with workspace & session context...';
-        outputEl.classList.remove('error');
-        copyBtn.disabled = true;
-        vscode.postMessage({ type: 'enhance', draft: text });
-      }, DEBOUNCE_MS);
+      timer = setTimeout(triggerEnhance, DEBOUNCE_MS);
     });
+
+    modeSelect.addEventListener('change', () => {
+      if (draftEl.value.trim().length >= 6) triggerEnhance();
+    });
+
+    regenBtn.addEventListener('click', triggerEnhance);
 
     copyBtn.addEventListener('click', () => {
       if (latestSuggestion) {
@@ -260,11 +330,16 @@ function getWebviewHtml(debounceMs: number): string {
         outputEl.textContent = msg.suggestion;
         outputEl.classList.remove('error');
         copyBtn.disabled = !msg.suggestion;
+        regenBtn.disabled = draftEl.value.trim().length < 6;
+        if (msg.contextPreview) {
+          ctxPreview.textContent = msg.contextPreview;
+        }
       } else if (msg.type === 'error') {
         latestSuggestion = '';
         outputEl.textContent = msg.error;
         outputEl.classList.add('error');
         copyBtn.disabled = true;
+        regenBtn.disabled = draftEl.value.trim().length < 6;
       } else if (msg.type === 'sessionStatus') {
         sessionPill.textContent = 'Session: ' + msg.count + ' turn(s)';
       }

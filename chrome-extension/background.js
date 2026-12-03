@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, enhanceWithRollingSummary } from './lib/promptEngine.js';
+import { DEFAULT_SETTINGS, enhanceWithRollingSummary, testConnection } from './lib/promptEngine.js';
 
 let activeController = null;
 
@@ -29,6 +29,10 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         return;
       }
 
+      if (message.promptMode) {
+        settings.promptMode = message.promptMode;
+      }
+
       if (activeController) {
         activeController.abort();
       }
@@ -53,6 +57,39 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       }
     });
 
+    return true;
+  }
+
+  if (message?.type === 'TEST_CONNECTION') {
+    (async () => {
+      const settings = message.settings ? { ...DEFAULT_SETTINGS, ...message.settings } : await getSettings();
+      const res = await testConnection(settings);
+      sendResponse(res);
+    })().catch((err) => {
+      sendResponse({ ok: false, error: err?.message || String(err) });
+    });
+    return true;
+  }
+
+  if (message?.type === 'GET_CACHE_STATS') {
+    chrome.storage.local.get(null, (all) => {
+      const keys = Object.keys(all).filter((k) => k.startsWith('pc_summary_'));
+      sendResponse({ ok: true, count: keys.length });
+    });
+    return true;
+  }
+
+  if (message?.type === 'CLEAR_CACHE') {
+    chrome.storage.local.get(null, (all) => {
+      const keys = Object.keys(all).filter((k) => k.startsWith('pc_summary_'));
+      if (keys.length === 0) {
+        sendResponse({ ok: true, cleared: 0 });
+        return;
+      }
+      chrome.storage.local.remove(keys, () => {
+        sendResponse({ ok: true, cleared: keys.length });
+      });
+    });
     return true;
   }
 });

@@ -1,12 +1,14 @@
 import * as vscode from 'vscode';
 
 export type Provider = 'xkiro' | 'openai' | 'gemini' | 'anthropic' | 'ollama' | 'lmstudio' | 'custom';
+export type PromptMode = 'balanced' | 'coding' | 'concise' | 'detailed';
 
 export interface PromptCraftConfig {
   provider: Provider;
   apiKey: string;
   customUrl: string;
   model: string;
+  promptMode: PromptMode;
   localUrl: string;
   debounceMs: number;
 }
@@ -16,16 +18,43 @@ export interface SessionTurn {
   enhanced: string;
 }
 
-const SYSTEM_PROMPT = `You are PromptCraft, an expert AI coding prompt engineer.
+export const PROMPT_MODES: Record<PromptMode, { label: string; instruction: string }> = {
+  balanced: {
+    label: 'Balanced',
+    instruction:
+      'Rewrite the draft to be clearer, more specific, well-structured, and context-aware while preserving the user’s natural tone.'
+  },
+  coding: {
+    label: 'Coding',
+    instruction:
+      'Optimize for software engineering: reference relevant file paths, symbols, types, edge cases, error handling, and verification tests.'
+  },
+  concise: {
+    label: 'Concise',
+    instruction:
+      'Make the prompt crisp, direct, and compact—remove filler words while keeping every essential requirement from the context.'
+  },
+  detailed: {
+    label: 'Detailed',
+    instruction:
+      'Expand the prompt into a thorough, structured specification with clear requirements, constraints, edge cases, and expected output format.'
+  }
+};
+
+export function buildSystemPrompt(mode: PromptMode = 'balanced'): string {
+  const spec = PROMPT_MODES[mode] || PROMPT_MODES.balanced;
+  return `You are PromptCraft, an expert AI coding prompt engineer.
 Given:
-1. The user's IDE workspace context (project name, active file, language, diagnostics, open tabs, selected/surrounding code).
+1. The user's IDE workspace context (project name, git branch/changes, active file, language, diagnostics, open tabs, selected/surrounding code).
 2. Recent PromptCraft session history (if any).
 3. The user's current draft prompt.
 
-Rewrite/enhance the draft prompt so it is crystal-clear, specific, and leverages the IDE and session context.
+Goal (${spec.label} mode): ${spec.instruction}
+
 Rules:
 - Output ONLY the improved prompt text. Do NOT include explanations, thinking tags, or surrounding quotes.
 - Preserve the user's intent.`;
+}
 
 const SUMMARY_SYSTEM_PROMPT = `Summarize the key coding goals, files, and decisions from these earlier prompt turns in 3-5 concise bullet points. Output ONLY the summary.`;
 
@@ -41,9 +70,16 @@ export function getConfig(): PromptCraftConfig {
     apiKey: cfg.get<string>('apiKey', '').trim(),
     customUrl: cfg.get<string>('customUrl', 'https://api.xkiro.com/v1/chat/completions').trim(),
     model: cfg.get<string>('model', 'gpt-4o-mini').trim(),
+    promptMode: cfg.get<PromptMode>('promptMode', 'balanced'),
     localUrl: cfg.get<string>('localUrl', 'http://localhost:11434').trim(),
     debounceMs: Math.max(300, cfg.get<number>('debounceMs', 900))
   };
+}
+
+export async function testConnection(cfg: PromptCraftConfig = getConfig()): Promise<{ latencyMs: number; reply: string }> {
+  const start = Date.now();
+  const reply = await callLLMWithConfig(cfg, 'Reply with ONLY the word "OK".', 'Connection check.');
+  return { latencyMs: Date.now() - start, reply: reply || 'OK' };
 }
 
 export async function summarizeSessionTurns(
@@ -64,7 +100,8 @@ export async function enhancePrompt(
   contextSummary: string,
   sessionContext = '',
   cfg: PromptCraftConfig = getConfig(),
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  modeOverride?: PromptMode
 ): Promise<string> {
   const parts = [`IDE Context:\n${contextSummary}`];
   if (sessionContext.trim()) {
@@ -72,7 +109,8 @@ export async function enhancePrompt(
   }
   parts.push(`User's Draft Prompt:\n${draft}`);
 
-  return callLLMWithConfig(cfg, SYSTEM_PROMPT, parts.join('\n\n'), signal);
+  const mode = modeOverride || cfg.promptMode || 'balanced';
+  return callLLMWithConfig(cfg, buildSystemPrompt(mode), parts.join('\n\n'), signal);
 }
 
 export async function callLLMWithConfig(
@@ -142,7 +180,7 @@ async function callOpenAICompatible(
         { role: 'user', content: userMessage }
       ],
       temperature: 0.4,
-      max_tokens: 600
+      max_tokens: 650
     })
   });
   if (!res.ok) throw new Error(`API error (${res.status}): ${await res.text()}`);
@@ -160,7 +198,7 @@ async function callGemini(cfg: PromptCraftConfig, systemPrompt: string, userMess
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: systemPrompt }] },
       contents: [{ role: 'user', parts: [{ text: userMessage }] }],
-      generationConfig: { temperature: 0.4, maxOutputTokens: 600 }
+      generationConfig: { temperature: 0.4, maxOutputTokens: 650 }
     })
   });
   if (!res.ok) throw new Error(`Gemini error (${res.status}): ${await res.text()}`);
@@ -179,7 +217,7 @@ async function callAnthropic(cfg: PromptCraftConfig, systemPrompt: string, userM
     signal,
     body: JSON.stringify({
       model: cfg.model || 'claude-3-5-haiku-latest',
-      max_tokens: 600,
+      max_tokens: 650,
       system: systemPrompt,
       messages: [{ role: 'user', content: userMessage }]
     })

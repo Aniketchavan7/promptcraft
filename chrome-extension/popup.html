@@ -7,7 +7,7 @@
   <style>
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      width: 340px;
+      width: 345px;
       margin: 0;
       padding: 16px;
       background: #0f172a;
@@ -41,7 +41,7 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin-top: 10px;
+      margin-top: 8px;
     }
     .row label {
       margin: 0;
@@ -53,9 +53,14 @@
       grid-template-columns: 1fr 1fr;
       gap: 8px;
     }
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 14px;
+    }
     button {
       width: 100%;
-      margin-top: 16px;
       padding: 9px;
       border: none;
       border-radius: 6px;
@@ -65,16 +70,27 @@
       font-size: 13px;
       cursor: pointer;
     }
-    button:hover {
-      background: #4f46e5;
+    button:hover { background: #4f46e5; }
+    button.secondary {
+      background: #1e293b;
+      border: 1px solid #334155;
+      color: #e2e8f0;
+    }
+    button.secondary:hover { background: #334155; }
+    .cache-btn {
+      margin-top: 8px;
+      font-size: 12px;
+      padding: 7px;
     }
     #status {
-      margin-top: 8px;
+      margin-top: 10px;
       font-size: 12px;
       color: #4ade80;
       min-height: 16px;
       text-align: center;
+      word-break: break-word;
     }
+    #status.error { color: #f87171; }
   </style>
 </head>
 <body>
@@ -111,8 +127,21 @@
     <input type="text" id="localUrl" placeholder="http://localhost:11434" />
   </div>
 
-  <label for="model">Model</label>
-  <input type="text" id="model" placeholder="gpt-4o-mini" />
+  <div class="grid-2">
+    <div>
+      <label for="model">Model</label>
+      <input type="text" id="model" placeholder="gpt-4o-mini" />
+    </div>
+    <div>
+      <label for="promptMode">Prompt Style</label>
+      <select id="promptMode">
+        <option value="balanced">Balanced</option>
+        <option value="coding">Coding</option>
+        <option value="concise">Concise</option>
+        <option value="detailed">Detailed</option>
+      </select>
+    </div>
+  </div>
 
   <div class="grid-2">
     <div>
@@ -125,7 +154,11 @@
     </div>
   </div>
 
-  <button id="saveBtn">Save Settings</button>
+  <div class="btn-row">
+    <button id="testBtn" class="secondary">Test Connection</button>
+    <button id="saveBtn">Save Settings</button>
+  </div>
+  <button id="clearCacheBtn" class="secondary cache-btn">Clear Cached Summaries (0)</button>
   <div id="status"></div>
 
   <script src="popup.js"></script>

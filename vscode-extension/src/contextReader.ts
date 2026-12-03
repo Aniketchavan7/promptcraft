@@ -1,14 +1,40 @@
 import * as vscode from 'vscode';
+import { execFile } from 'child_process';
+import { promisify } from 'util';
 
-export function getWorkspaceContext(): string {
+const execFileAsync = promisify(execFile);
+
+async function getGitContext(workspaceRoot: string): Promise<string> {
+  try {
+    const [{ stdout: branchOut }, { stdout: statusOut }] = await Promise.all([
+      execFileAsync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: workspaceRoot, timeout: 1500 }),
+      execFileAsync('git', ['status', '--short'], { cwd: workspaceRoot, timeout: 1500 })
+    ]);
+    const branch = branchOut.trim();
+    const changedFiles = statusOut
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .slice(0, 8);
+    const lines: string[] = [];
+    if (branch) lines.push(`Git Branch: ${branch}`);
+    if (changedFiles.length > 0) lines.push(`Git Modified Files: ${changedFiles.join(', ')}`);
+    return lines.join('\n');
+  } catch {
+    return '';
+  }
+}
+
+export async function getWorkspaceContext(): Promise<string> {
   const parts: string[] = [];
 
   const workspaceFolders = vscode.workspace.workspaceFolders;
   if (workspaceFolders && workspaceFolders.length > 0) {
     parts.push(`Workspace: ${workspaceFolders.map((f) => f.name).join(', ')}`);
+    const gitInfo = await getGitContext(workspaceFolders[0].uri.fsPath);
+    if (gitInfo) parts.push(gitInfo);
   }
 
-  // Open editor tabs (up to 8)
   const openTabs = vscode.window.tabGroups.all
     .flatMap((g) => g.tabs)
     .map((t) => t.label)
@@ -24,7 +50,6 @@ export function getWorkspaceContext(): string {
     const relPath = vscode.workspace.asRelativePath(doc.uri);
     parts.push(`Active File: ${relPath} (${doc.languageId})`);
 
-    // Active file diagnostics (errors / warnings)
     const diagnostics = vscode.languages
       .getDiagnostics(doc.uri)
       .filter((d) => d.severity <= vscode.DiagnosticSeverity.Warning)

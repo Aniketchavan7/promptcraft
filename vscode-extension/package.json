@@ -1,10 +1,11 @@
 {
   "name": "promptcraft-enhancer",
   "displayName": "PromptCraft — Context-Aware Prompt Enhancer",
-  "description": "Understands your workspace, active file, diagnostics, and session history to give live, context-aware prompt suggestions for Cursor, Antigravity, Claude, and Copilot.",
-  "version": "1.1.0",
+  "description": "Understands your workspace, git status, active file, diagnostics, and session history to give live, context-aware prompt suggestions for Cursor, Antigravity, Claude, and Copilot.",
+  "version": "1.2.0",
   "publisher": "promptcraft",
   "license": "MIT",
+  "icon": "icon.png",
   "engines": {
     "vscode": "^1.85.0"
   },
@@ -36,8 +37,21 @@
       {
         "command": "promptcraft.enhanceSelection",
         "title": "PromptCraft: Enhance Selected Prompt"
+      },
+      {
+        "command": "promptcraft.testConnection",
+        "title": "PromptCraft: Test LLM Connection"
       }
     ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "promptcraft.enhanceSelection",
+          "when": "editorHasSelection",
+          "group": "1_modification@100"
+        }
+      ]
+    },
     "keybindings": [
       {
         "command": "promptcraft.openBuilder",
@@ -68,6 +82,12 @@
           "type": "string",
           "default": "gpt-4o-mini",
           "description": "Model name (e.g. gpt-4o-mini, gemini-2.0-flash, claude-3-5-haiku-latest, llama3.2:3b, qwen3:1.7b)."
+        },
+        "promptcraft.promptMode": {
+          "type": "string",
+          "enum": ["balanced", "coding", "concise", "detailed"],
+          "default": "balanced",
+          "description": "Prompt enhancement style preset."
         },
         "promptcraft.localUrl": {
           "type": "string",
